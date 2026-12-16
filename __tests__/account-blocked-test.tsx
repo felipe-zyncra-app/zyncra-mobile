@@ -1,4 +1,5 @@
 import { Platform, Alert } from "react-native";
+import * as Linking from "expo-linking";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react-native";
 // jest.mock se eleva sobre los imports: AccountBlocked ya recibe los mocks.
 import AccountBlocked from "@/components/AccountBlocked";
@@ -13,6 +14,11 @@ let mockEstadoServidor: "actualizado" | "pendiente" | "desconocido" = "pendiente
 jest.mock("@/lib/cuenta", () => ({
   ...jest.requireActual("@/lib/cuenta"),
   estadoServidorCuentas: jest.fn(async () => ({ estado: mockEstadoServidor })),
+}));
+// Quién paga el plan: el dueño o el staff con manage_pos (lib/permissions).
+let mockManagePos = false;
+jest.mock("@/lib/permissions", () => ({
+  usePuedePagarPlan: () => mockRol === "admin" || mockManagePos,
 }));
 jest.mock("@/lib/tenant", () => ({
   useTenant: () => ({ tenant: { name: "Barbería Central", phone: "", address: "", slug: "barberia-central" } }),
@@ -29,6 +35,7 @@ describe("AccountBlocked", () => {
     conPlataforma(osOriginal as "ios" | "android");
     mockCerrarSesion.mockClear();
     mockRol = "admin";
+    mockManagePos = false;
     mockEstadoServidor = "pendiente";
     jest.restoreAllMocks();
   });
@@ -41,14 +48,37 @@ describe("AccountBlocked", () => {
     expect(screen.getByText("Política de privacidad")).toBeOnTheScreen();
   });
 
-  test("Android: el dueño ve el pago; el staff nunca", async () => {
+  test("Android: el dueño paga en Mi suscripción", async () => {
     conPlataforma("android");
+    const abrir = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
     await render(<AccountBlocked />);
-    expect(screen.getByText("Pagar mi plan")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText("Pagar mi plan"));
+    expect(abrir).toHaveBeenCalledWith(expect.stringMatching(/\/admin\/billing$/));
+  });
 
+  test("Android: el staff que maneja la caja paga desde el panel; el resto no", async () => {
+    conPlataforma("android");
     mockRol = "staff";
     await render(<AccountBlocked />);
-    expect(screen.queryByText("Pagar mi plan")).toBeNull();
+    expect(screen.queryByText(/Pagar/)).toBeNull();
+    expect(screen.getByText(/Avísale al administrador/)).toBeOnTheScreen();
+
+    mockManagePos = true;
+    const abrir = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+    await render(<AccountBlocked />);
+    expect(screen.getByText("El plan del negocio está inactivo")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText("Pagar el plan"));
+    // /admin/billing es solo del dueño: el equipo paga con "Pagar ahora" del panel.
+    expect(abrir).toHaveBeenCalledWith(expect.stringMatching(/\/admin$/));
+  });
+
+  test("iOS: el staff que maneja la caja tampoco ve el pago (3.1.1)", async () => {
+    conPlataforma("ios");
+    mockRol = "staff";
+    mockManagePos = true;
+    await render(<AccountBlocked />);
+    expect(screen.queryByText(/Pagar/)).toBeNull();
+    expect(screen.queryByText(/Avísale al administrador/)).toBeNull();
   });
 
   test("Cerrar sesión usa cerrarSesion (limpia push y funciona sin red)", async () => {

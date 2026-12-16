@@ -7,6 +7,7 @@ import { Colors, Fonts, Radius } from "@/constants/theme";
 import { useTheme } from "@/lib/theme";
 import { useAuth } from "@/lib/auth";
 import { useSubscription } from "@/lib/subscription";
+import { usePuedePagarPlan } from "@/lib/permissions";
 
 const plural = (n: number) => (n === 1 ? "1 día" : `${n} días`);
 
@@ -15,19 +16,25 @@ const plural = (n: number) => (n === 1 ? "1 día" : `${n} días`);
  * Se muestra en el Panel (admin) y en Mi Agenda (staff); si no hay nada que
  * advertir no renderiza nada.
  *
- * El botón de pago solo aparece para el DUEÑO y solo fuera de iOS: la
- * directriz 3.1.1 prohíbe llevar al usuario a un pago externo, y un
- * colaborador no es quien paga. En esos casos el aviso solo informa.
+ * El botón de pago nunca aparece en iOS: la directriz 3.1.1 prohíbe llevar
+ * al usuario a un pago externo. En Android lo ve el dueño y, para el plan por
+ * vencer o vencido, también quien maneja la caja (manage_pos), como en el
+ * portal. La prueba por terminar sigue siendo solo del dueño: activar el plan
+ * es elegirlo. Sin botón, el aviso solo informa.
  */
 export default function SubscriptionBanner({ style }: { style?: StyleProp<ViewStyle> }) {
   const { t } = useTheme();
   const { role } = useAuth();
   const { notice } = useSubscription();
+  const puedePagarPlan = usePuedePagarPlan();
 
   if (!notice) return null;
 
   const isOwner = role === "admin";
-  const canLinkToCheckout = isOwner && Platform.OS !== "ios";
+  const puedePagar = notice.kind === "trial-ending" ? isOwner : puedePagarPlan;
+  const canLinkToCheckout = puedePagar && Platform.OS !== "ios";
+  // El equipo no puede abrir Mi suscripción del portal: paga desde el panel.
+  const urlPago = isOwner ? Config.urls.billing : Config.urls.portal;
   const urgent = notice.kind === "past-due";
   const tone = urgent ? Colors.red : "#f59e0b";
 
@@ -39,7 +46,7 @@ export default function SubscriptionBanner({ style }: { style?: StyleProp<ViewSt
     body = notice.days > 0
       ? `Quedan ${plural(notice.days)} antes de que se bloquee el acceso.`
       : "El acceso se bloqueará muy pronto.";
-    if (!isOwner) body += " Avísale al administrador.";
+    if (!puedePagar) body += " Avísale al administrador.";
   } else if (notice.kind === "trial-ending") {
     title = notice.days <= 0
       ? (isOwner ? "Tu prueba termina hoy" : "La prueba del negocio termina hoy")
@@ -51,7 +58,7 @@ export default function SubscriptionBanner({ style }: { style?: StyleProp<ViewSt
     title = notice.days <= 0
       ? (isOwner ? "Tu plan vence hoy" : "El plan del negocio vence hoy")
       : (isOwner ? `Tu plan vence en ${plural(notice.days)}` : `El plan del negocio vence en ${plural(notice.days)}`);
-    body = isOwner
+    body = puedePagar
       ? (canLinkToCheckout ? "Renueva para no perder el acceso." : "Al vencer, el acceso queda inactivo.")
       : "Avísale al administrador del negocio.";
   }
@@ -74,7 +81,7 @@ export default function SubscriptionBanner({ style }: { style?: StyleProp<ViewSt
       {canLinkToCheckout && (
         <TouchableOpacity
           style={[s.cta, { backgroundColor: tone }]}
-          onPress={() => Linking.openURL(Config.urls.billing).catch(() => {})}
+          onPress={() => Linking.openURL(urlPago).catch(() => {})}
           activeOpacity={0.85}
           // El botón mide ~32 pt de alto: el hitSlop lo lleva a los 44 pt mínimos.
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}

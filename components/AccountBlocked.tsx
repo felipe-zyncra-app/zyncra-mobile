@@ -12,6 +12,7 @@ import { useTenant } from "@/lib/tenant";
 import { useAuth } from "@/lib/auth";
 import { mensajeError, textoParaUsuario } from "@/lib/db";
 import { AVISO_ELIMINAR_CUENTA_EQUIPO, estadoServidorCuentas } from "@/lib/cuenta";
+import { usePuedePagarPlan } from "@/lib/permissions";
 
 /**
  * Pantalla que reemplaza toda el área admin cuando la suscripción del negocio
@@ -25,8 +26,11 @@ import { AVISO_ELIMINAR_CUENTA_EQUIPO, estadoServidorCuentas } from "@/lib/cuent
  * enlazar al checkout propio. Así que iOS solo informa el estado.
  * Android no tiene esa restricción y sí lleva a la pasarela.
  *
- * El staff nunca ve el botón de pago en ninguna plataforma: no es quien
- * contrata ni puede resolverlo, así que se le indica avisar al administrador.
+ * En Android paga el dueño y también quien maneja la caja (manage_pos), como
+ * en el portal desde el 10-dic-2026: en Imperio Capilar la administradora
+ * veía la cuenta bloqueada sin poder pagar y el dueño casi no entra. El dueño
+ * va a Mi suscripción; el equipo, al panel (no puede abrir /admin/billing),
+ * donde el aviso trae "Pagar ahora". El resto del equipo avisa al administrador.
  *
  * Apple 5.1.1(v): eliminar la cuenta tiene que poder iniciarse desde la app.
  * Como esta pantalla tapa Ajustes y Mi perfil, aquí también está (ARQ-14).
@@ -36,7 +40,9 @@ export default function AccountBlocked() {
   const { tenant } = useTenant();
   const { role, cerrarSesion } = useAuth();
   const isOwner = role === "admin";
-  const canLinkToCheckout = isOwner && Platform.OS !== "ios";
+  const puedePagar = usePuedePagarPlan();
+  const canLinkToCheckout = puedePagar && Platform.OS !== "ios";
+  const urlPago = isOwner ? Config.urls.billing : Config.urls.portal;
   const [ocupado, setOcupado] = useState<"salir" | "eliminar" | null>(null);
 
   const handleLogout = async () => {
@@ -130,15 +136,20 @@ export default function AccountBlocked() {
 
           {canLinkToCheckout ? (
             <>
-              <Text style={[s.title, { color: t.ink }]}>Tu plan está inactivo</Text>
+              <Text style={[s.title, { color: t.ink }]}>
+                {isOwner ? "Tu plan está inactivo" : "El plan del negocio está inactivo"}
+              </Text>
               <Text style={[s.body, { color: t.muted }]}>
-                Activa tu plan para volver a usar Zyncra. Tus datos siguen guardados.
+                {isOwner
+                  ? "Activa tu plan para volver a usar Zyncra. Tus datos siguen guardados."
+                  // El navegador no trae la sesión de la app: se dice con qué entrar.
+                  : "Paga el plan en el portal web para volver a usar Zyncra. Entra con el mismo correo y contraseña de la app. Los datos del negocio siguen guardados."}
               </Text>
 
               <TouchableOpacity
                 style={s.cta}
                 activeOpacity={0.85}
-                onPress={() => Linking.openURL(Config.urls.billing)}
+                onPress={() => Linking.openURL(urlPago).catch(() => Alert.alert("No se pudo abrir el enlace", urlPago))}
                 accessibilityRole="link"
               >
                 <LinearGradient
@@ -147,7 +158,7 @@ export default function AccountBlocked() {
                   end={{ x: 1, y: 0 }}
                   style={s.ctaGrad}
                 >
-                  <Text style={s.ctaText}>Pagar mi plan</Text>
+                  <Text style={s.ctaText}>{isOwner ? "Pagar mi plan" : "Pagar el plan"}</Text>
                   <Ionicons name="arrow-forward" size={16} color="white" />
                 </LinearGradient>
               </TouchableOpacity>
@@ -158,7 +169,10 @@ export default function AccountBlocked() {
               <Text style={[s.body, { color: t.muted }]}>
                 {isOwner
                   ? "Tu cuenta no está activa en este momento. Contacta a tu asesor Zyncra para reactivarla. Tus datos siguen guardados."
-                  : "La cuenta de este negocio no está activa en este momento. Avísale al administrador para reactivarla. Tus datos siguen guardados."}
+                  : puedePagar
+                    // iOS: quien maneja la caja tampoco puede ver un enlace de pago (3.1.1).
+                    ? "La cuenta de este negocio no está activa en este momento. Contacta a tu asesor Zyncra para reactivarla. Tus datos siguen guardados."
+                    : "La cuenta de este negocio no está activa en este momento. Avísale al administrador para reactivarla. Tus datos siguen guardados."}
               </Text>
             </>
           )}

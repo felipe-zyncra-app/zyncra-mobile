@@ -150,3 +150,16 @@ export function useStaffPermissionsEstado(): { perms: StaffPermissions; cargando
 export function useStaffPermissions(): StaffPermissions {
   return useStaffPermissionsEstado().perms;
 }
+
+/**
+ * Si la cuenta con sesión puede pagar el plan de Zyncra: el dueño y quien
+ * maneja la caja (manage_pos). Es el `canPay` del portal (ZyncraSas_v1:
+ * src/app/admin/layout.tsx y resolvePayer en src/app/api/admin/billing,
+ * desde el 10-dic-2026). El equipo solo paga el periodo pendiente: cambiar
+ * el plan o el ciclo sigue siendo del dueño.
+ */
+export function usePuedePagarPlan(): boolean {
+  const { role } = useAuth();
+  const { perms } = useStaffPermissionsEstado();
+  return role === "admin" || (role === "staff" && perms.manage_pos);
+}

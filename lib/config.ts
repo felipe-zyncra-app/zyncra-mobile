@@ -50,6 +50,10 @@ export const Config = {
     /** Mi suscripción en el portal (checkout Wompi). Solo se enlaza desde
      *  Android: en iOS la 3.1.1 prohíbe llevar a un pago externo. */
     billing: `${WEB_URL}/admin/billing`,
+    /** Panel del portal. El equipo que paga el plan va aquí: /admin/billing es
+     *  solo del dueño, y en el panel el aviso de pago trae "Pagar ahora".
+     *  Igual que billing, solo se enlaza desde Android. */
+    portal: `${WEB_URL}/admin`,
     /** Páginas legales del portal (src/app/(zyncra)/privacidad y /terminos).
      *  Apple 5.1.1(i) exige el enlace a la política dentro de la app. */
     privacidad: `${WEB_URL}/privacidad`,
