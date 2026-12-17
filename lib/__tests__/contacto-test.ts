@@ -12,6 +12,28 @@ describe("validarCorreoCliente", () => {
   });
 });
 
+describe("correo con ñ o tildes", () => {
+  test("se acepta con un dominio propio", () => {
+    expect(validarCorreoCliente("muñoz@empresa.com.co")).toEqual({ ok: true, valor: "muñoz@empresa.com.co" });
+    expect(validarCorreoCliente("info@peñaflor.com").ok).toBe(true);
+  });
+
+  test("Gmail, Hotmail, Outlook, Yahoo e iCloud no la permiten: se dice y se sugiere", () => {
+    const r = validarCorreoCliente("Muñoz@Gmail.com");
+    expect(r.ok).toBe(false);
+    expect(r.sugerencia).toBe("munoz@gmail.com");
+    expect(r.error).toMatch(/^Gmail no permite la ñ/);
+    expect(validarCorreoCliente("josé.núñez@outlook.es").sugerencia).toBe("jose.nunez@outlook.es");
+    expect(validarCorreoCliente("peña@hotmail.com").sugerencia).toBe("pena@hotmail.com");
+    expect(validarCorreoCliente("peña@yahoo.es").ok).toBe(false);
+    expect(validarCorreoCliente("peña@icloud.com").ok).toBe(false);
+  });
+
+  test("también al registrar un negocio", () => {
+    expect(validarCorreo("dueño@gmail.com").sugerencia).toBe("dueno@gmail.com");
+  });
+});
+
 describe("correoClienteObligatorio", () => {
   test("por defecto se pide", () => {
     expect(correoClienteObligatorio(null)).toBe(true);

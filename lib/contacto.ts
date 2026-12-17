@@ -36,6 +36,28 @@ export interface Resultado {
   error?: string;
   /** Teléfono en dígitos con indicativo, listo para guardar. */
   valor?: string;
+  /** Correo corregido que probablemente quiso escribir (ñ o tildes en Gmail…). */
+  sugerencia?: string;
+}
+
+/**
+ * Proveedores que solo aceptan letras sin tilde en el nombre del buzón: en
+ * Gmail, Hotmail/Outlook, Yahoo e iCloud no existe "muñoz@gmail.com", así que
+ * guardarlo solo produce rebotes (y los rebotes bajan la reputación de envío
+ * de todos los negocios). Con cualquier otro dominio la ñ se acepta: los
+ * correos internacionalizados existen y el navegador no debe frenarlos.
+ */
+const PROVEEDOR_SIN_TILDES: [RegExp, string][] = [
+  [/^(gmail|googlemail)\./, "Gmail"],
+  [/^hotmail\./, "Hotmail"],
+  [/^(outlook|live|msn)\./, "Outlook"],
+  [/^(yahoo|ymail)\./, "Yahoo"],
+  [/^(icloud\.com|me\.com|mac\.com)$/, "iCloud"],
+];
+
+/** "muñoz" → "munoz", "josé" → "jose". */
+function sinTildes(texto: string): string {
+  return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 }
 
 const FORMA_CORREO = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
@@ -46,7 +68,19 @@ function revisarCorreo(entrada: unknown, bloquearFalsos: boolean): Resultado {
   if (correo.length > 254)        return { ok: false, error: "El correo es demasiado largo." };
   if (!FORMA_CORREO.test(correo)) return { ok: false, error: "Escribe un correo válido (ej: nombre@gmail.com)." };
 
-  const dominio = correo.split("@")[1];
+  const [buzon, dominio] = correo.split("@");
+  const conTildes = /[^\x00-\x7f]/.test(buzon);
+  const proveedor = conTildes ? PROVEEDOR_SIN_TILDES.find(([re]) => re.test(dominio))?.[1] : undefined;
+  if (proveedor) {
+    const limpio = sinTildes(buzon);
+    const sugerencia = /^[\x21-\x7e]+$/.test(limpio) ? `${limpio}@${dominio}` : undefined;
+    return {
+      ok: false,
+      error: `${proveedor} no permite la ñ ni tildes en los correos`
+        + (sugerencia ? `: seguramente es ${sugerencia}.` : "."),
+      sugerencia,
+    };
+  }
   if (bloquearFalsos && DOMINIOS_FALSOS.has(dominio)) {
     return { ok: false, error: "Necesitamos un correo real: ahí te enviamos el código de verificación." };
   }

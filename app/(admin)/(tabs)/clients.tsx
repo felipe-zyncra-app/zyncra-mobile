@@ -157,8 +157,10 @@ function EditModal({ visible, client, tenantId, onClose, onSaved, onDeleted, onA
   const guardar = async () => {
     const bday = cumpleParaGuardar(birthday, client?.birthday);
     const mail = email.trim().toLowerCase();
-    if (mail && !validarCorreoCliente(mail).ok) {
-      Alert.alert("Correo inválido", "Revisa el correo (ej: nombre@gmail.com) o déjalo vacío.");
+    const correo = mail ? validarCorreoCliente(mail) : null;
+    if (correo && !correo.ok) {
+      // Con ñ en Gmail/Hotmail… se dice por qué y cuál es seguramente el correo.
+      Alert.alert("Correo inválido", correo.sugerencia ? correo.error ?? "" : "Revisa el correo (ej: nombre@gmail.com) o déjalo vacío.");
       return;
     }
     const tel = telefonoParaGuardar(iso2, phone);

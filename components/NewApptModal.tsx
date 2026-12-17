@@ -330,7 +330,7 @@ export default function NewApptModal({ visible, onClose, tenantId, initialDate, 
     if (newClientEmail.trim()) {
       const check = validarCorreoCliente(newClientEmail);
       if (!check.ok) {
-        Alert.alert("Correo no válido", emailRequired
+        Alert.alert("Correo no válido", check.sugerencia ? check.error ?? "" : emailRequired
           ? "Revisa el correo: no parece válido (ej. nombre@gmail.com)."
           : "Revisa el correo (ej. nombre@gmail.com) o déjalo vacío: es opcional.");
         return null;
